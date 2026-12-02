@@ -1,0 +1,134 @@
+
+#include <Wire.h>
+#include <Adafruit_GFX.h>
+#include <Adafruit_SSD1306.h>
+#include <DHT.h>
+
+// OLED
+#define SCREEN_WIDTH 128
+#define SCREEN_HEIGHT 64
+Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, -1);
+
+// Sensors
+#define MQ_PIN 34
+#define DHT_PIN 4
+#define DHT_TYPE DHT11
+
+DHT dht(DHT_PIN, DHT_TYPE);
+
+// Outputs
+#define RED_LED 25
+#define BUZZER 26
+
+// Optional stepper driver pins
+#define STEP_PIN 18
+#define DIR_PIN 19
+
+// Thresholds (adjust after testing)
+#define TEMP_LIMIT 30.0
+#define AIR_LIMIT 2000
+
+void setup() {
+  Serial.begin(115200);
+
+  pinMode(RED_LED, OUTPUT);
+  pinMode(BUZZER, OUTPUT);
+
+  pinMode(STEP_PIN, OUTPUT);
+  pinMode(DIR_PIN, OUTPUT);
+
+  digitalWrite(RED_LED, LOW);
+  digitalWrite(BUZZER, LOW);
+
+  dht.begin();
+
+  Wire.begin(21, 22);
+
+  if (!display.begin(SSD1306_SWITCHCAPVCC, 0x3C)) {
+    Serial.println("OLED not found!");
+    while (true);
+  }
+
+  display.clearDisplay();
+  display.setTextColor(SSD1306_WHITE);
+  display.setTextSize(1);
+  display.setCursor(10, 20);
+  display.println("Air Monitor");
+  display.setCursor(10, 35);
+  display.println("Starting...");
+  display.display();
+
+  delay(2000);
+}
+
+void loop() {
+
+  int airValue = analogRead(MQ_PIN);
+
+  float temperature = dht.readTemperature();
+  float humidity = dht.readHumidity();
+
+  if (isnan(temperature) || isnan(humidity)) {
+    Serial.println("DHT sensor error");
+    delay(2000);
+    return;
+  }
+
+  bool airWarning = airValue > AIR_LIMIT;
+  bool tempWarning = temperature > TEMP_LIMIT;
+
+  bool warning = airWarning || tempWarning;
+
+  // Warning indicators
+  digitalWrite(RED_LED, warning ? HIGH : LOW);
+  digitalWrite(BUZZER, warning ? HIGH : LOW);
+
+  // Display
+  display.clearDisplay();
+  display.setTextSize(1);
+
+  display.setCursor(0, 0);
+  display.println("AIR QUALITY MONITOR");
+
+  display.setCursor(0, 15);
+  display.print("Air Value: ");
+  display.println(airValue);
+
+  display.setCursor(0, 27);
+  display.print("Temp: ");
+  display.print(temperature);
+  display.println(" C");
+
+  display.setCursor(0, 39);
+  display.print("Humidity: ");
+  display.print(humidity);
+  display.println(" %");
+
+  display.setCursor(0, 53);
+  display.println(warning ? "WARNING!" : "NORMAL");
+
+  display.display();
+
+  // Optional stepper driver control
+  // Demonstration: rotate in one direction
+  // only when a warning is active.
+  if (warning) {
+    digitalWrite(DIR_PIN, HIGH);
+
+    for (int i = 0; i < 200; i++) {
+      digitalWrite(STEP_PIN, HIGH);
+      delayMicroseconds(1000);
+      digitalWrite(STEP_PIN, LOW);
+      delayMicroseconds(1000);
+    }
+  }
+
+  Serial.print("Air: ");
+  Serial.print(airValue);
+  Serial.print(" | Temperature: ");
+  Serial.print(temperature);
+  Serial.print(" | Humidity: ");
+  Serial.println(humidity);
+
+  delay(1000);
+}
